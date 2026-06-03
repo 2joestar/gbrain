@@ -58,6 +58,8 @@ This is the dispatcher. Skills are the implementation. **Read the skill file bef
 | "Validate skills", skill health check | `skills/testing/SKILL.md` |
 | Webhook setup, external event processing | `skills/webhook-transforms/SKILL.md` |
 | "Spawn agent", "background task", "parallel tasks", "steer agent", "pause/resume agent" | `skills/minion-orchestrator/SKILL.md` |
+| "Deep research", "research at scale", "comprehensive analysis", "swarm research", "analyse everything about", "kimi swarm" | `skills/swarm-synthesize/SKILL.md` |
+| "Audit my system", "system audit", "upgrade plan", "what needs upgrading", "find outdated models", "tech debt audit" | `skills/system-audit/SKILL.md` |
 
 ## Setup & migration
 

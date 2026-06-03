@@ -168,6 +168,16 @@
       "name": "x-bookmarks",
       "path": "x-bookmarks/v1/SKILL.md",
       "description": "Import and manage bookmarks, organize resources, and cross-link knowledge."
+    },
+    {
+      "name": "swarm-synthesize",
+      "path": "swarm-synthesize/SKILL.md",
+      "description": "Two-phase research at scale: parallel breadth gathering (GBrain Minions or Kimi Agent Swarm) followed by Claude Opus 4.8 deep synthesis over the full corpus."
+    },
+    {
+      "name": "system-audit",
+      "path": "system-audit/SKILL.md",
+      "description": "Full codebase audit → Claude Opus 4.8 upgrade plan. Scans model references, disabled feature flags, dependencies, tech debt, and skill health."
     }
   ],
   "dependencies": {

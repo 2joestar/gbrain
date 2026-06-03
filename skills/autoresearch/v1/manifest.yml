@@ -1,9 +1,11 @@
 name: autoresearch
 version: v1
-run: 6
-phase: 2
+run: 7
+phase: 1
 feature_flag: autoresearch.enabled
 entrypoint: research.py
+synthesis_model: claude-opus-4-8
+synthesis_effort: extra-high
 budget_defaults:
   rounds: 3
   usd: 0.50
@@ -15,4 +17,6 @@ exports:
 depends_on:
   - brain/skills/contradiction-detector/v1/detector.py
   - brain/skills/entity-extractor/v1/extractor.py
-  - bin/phoenix-search.py
+env:
+  - ANTHROPIC_API_KEY  # optional — synthesis skipped gracefully if absent
+  - GBRAIN_ROOT        # optional — defaults to repo root

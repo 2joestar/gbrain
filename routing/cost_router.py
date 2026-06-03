@@ -9,15 +9,22 @@ class CostAwareRouter:
     """Selects cheap models first and escalates only on risk signals."""
 
     DEFAULT_MODEL_COSTS = {
+        # Cheap / free tier
         "deepseek/deepseek-v4-pro": 0.14,
         "deepseek/deepseek-v3.2": 0.27,
         "deepseek-r1": 0.55,
         "qwen/qwen3-coder": 0.15,
         "openai/gpt-4.1-mini": 0.15,
         "google/gemini-2.5-flash": 0.15,
+        "moonshot/kimi-k2": 0.15,
+        # Mid tier
+        "anthropic/claude-sonnet-4-6": 3.00,
         "anthropic/claude-sonnet-4": 3.00,
-        "anthropic/claude-opus-4": 15.00,
         "openai/gpt-5.4": 3.75,
+        # Premium / reasoning tier
+        "anthropic/claude-opus-4-8": 15.00,
+        "anthropic/claude-opus-4": 15.00,
+        # Local (free)
         "llama3.1:8b": 0.0,
         "qwen3.5:9b": 0.0,
     }

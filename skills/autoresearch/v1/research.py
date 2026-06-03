@@ -1,13 +1,18 @@
 """
-C1 — phoenix research multi-round bounded research loop.
-Run 6 Phase 2.
+C1 — multi-round bounded research loop with Opus 4.8 synthesis.
+Run 6 Phase 2 + Run 7 upgrade.
 
 Feature flag: autoresearch.enabled in protocols/feature-flags.yml.
 Budget defaults: 3 rounds / $0.50 USD / 30K tokens.
+
+Synthesis upgrade (Run 7): after the research loop completes, feed the full
+findings corpus to Claude Opus 4.8 (extra-high effort) for cross-source reasoning.
+Synthesis is skipped if ANTHROPIC_API_KEY is not set (graceful degradation).
 """
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -15,9 +20,20 @@ from typing import Callable
 
 import yaml
 
-PHOENIX_ROOT = Path("/mnt/c/Users/PhoenixGlobal")
-FLAGS_FILE = PHOENIX_ROOT / "protocols" / "feature-flags.yml"
-RESEARCH_DIR = PHOENIX_ROOT / "vault" / "research"
+# Configurable root: GBRAIN_ROOT env var → parent of this file → Phoenix fallback
+_env_root = os.environ.get("GBRAIN_ROOT")
+if _env_root:
+    GBRAIN_ROOT = Path(_env_root)
+elif (Path(__file__).parent.parent.parent.parent / "src").exists():
+    GBRAIN_ROOT = Path(__file__).parent.parent.parent.parent
+else:
+    GBRAIN_ROOT = Path("/mnt/c/Users/PhoenixGlobal")
+
+# Legacy aliases kept for backward compatibility
+PHOENIX_ROOT = GBRAIN_ROOT
+
+FLAGS_FILE = GBRAIN_ROOT / "protocols" / "feature-flags.yml"
+RESEARCH_DIR = GBRAIN_ROOT / "vault" / "research"
 
 # Narrow fetch allowlist (extend per-call via --allow)
 DEFAULT_ALLOWLIST = [
@@ -150,6 +166,7 @@ def _write_output(
     trail: list[dict],
     budget_summary: dict,
     output_path: Path | None = None,
+    synthesis: str | None = None,
 ) -> Path:
     """Write research output to vault/research/<date>-<slug>.md."""
     RESEARCH_DIR.mkdir(parents=True, exist_ok=True)
@@ -182,6 +199,12 @@ def _write_output(
             f"- round {t['round']}: queries={t['queries']}, facts={t['facts_found']}"
         )
 
+    synthesis_section = (
+        "\n\n## Opus 4.8 Deep Synthesis\n\n" + synthesis
+        if synthesis
+        else ""
+    )
+
     content = (
         f"---\n"
         f"title: {query!r}\n"
@@ -192,6 +215,7 @@ def _write_output(
         f"contradictions: {len(contradictions)}\n"
         f"contradicts: []\n"
         f"contradicted_by: []\n"
+        f"synthesis_model: {'claude-opus-4-8' if synthesis else 'none'}\n"
         f"research_rounds: {budget_summary.get('rounds_used', 0)}\n"
         f"research_tokens: {budget_summary.get('spent_tokens', 0)}\n"
         f"research_usd: {budget_summary.get('spent_usd', 0.0)}\n"
@@ -199,6 +223,7 @@ def _write_output(
         f"# {query}\n\n"
         f"## Synthesized answer\n\n"
         + ("\n".join(answer_parts) or "_No findings._")
+        + synthesis_section
         + "\n\n"
         "## Sources\n\n" + ("\n".join(source_lines) or "_None._") + "\n\n"
         "## Contradictions detected\n\n"
@@ -210,6 +235,55 @@ def _write_output(
     return out
 
 
+def _synthesize_with_opus(query: str, findings: list[dict], sources: list[dict]) -> str | None:
+    """
+    Feed the research corpus to Claude Opus 4.8 for deep cross-source synthesis.
+    Returns the synthesis text, or None if API key is missing or call fails.
+    Extra-high effort (32K thinking budget) — surfaces patterns invisible per-source.
+    """
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        return None
+    try:
+        import anthropic
+
+        corpus_lines = [f"# Research Corpus: {query}\n"]
+        for f in findings[:20]:
+            corpus_lines.append(f"- {f.get('text', '')[:300]}")
+        for s in sources[:10]:
+            title = s.get("title", s.get("source_title", "?"))
+            snippet = s.get("text", s.get("snippet", ""))[:200]
+            corpus_lines.append(f"\nSource: {title}\n{snippet}")
+        corpus = "\n".join(corpus_lines)
+
+        client = anthropic.Anthropic(api_key=api_key)
+        prompt = (
+            f"Topic: {query}\n\nAnalyse this research corpus across four dimensions:\n\n"
+            "## TOP SIGNALS\nThe 3 most actionable findings. Cite corpus data for each.\n\n"
+            "## CONTRADICTIONS\nClaims that conflict with each other. Cite both sources.\n\n"
+            "## HIDDEN PATTERNS\nPatterns visible only across all sources simultaneously.\n\n"
+            "## MISSED SIGNAL\nThe one finding most analysts will overlook."
+        )
+        response = client.messages.create(
+            model="claude-opus-4-8",
+            max_tokens=48_000,
+            thinking={"type": "enabled", "budget_tokens": 32_000},
+            system=(
+                "You are a senior research analyst. Read the full corpus before producing output. "
+                "Produce analysis that could only come from reasoning across all sources simultaneously. "
+                "Support every claim with specific corpus data."
+            ),
+            messages=[{"role": "user", "content": f"<corpus>\n{corpus}\n</corpus>\n\n{prompt}"}],
+        )
+        result = ""
+        for block in response.content:
+            if block.type == "text":
+                result += block.text
+        return result or None
+    except Exception:
+        return None
+
+
 def run_research(
     query: str,
     *,
@@ -218,6 +292,7 @@ def run_research(
     budget_tokens: int = 30000,
     allow: list[str] | None = None,
     output_path: Path | None = None,
+    synthesize: bool = True,
     # Injection points for testing
     _search_fn: Callable | None = None,
     _fetch_fn: Callable | None = None,
@@ -298,6 +373,9 @@ def run_research(
                 break  # converged
         prev_fact_count = unique_new_count
 
+    synthesis = _synthesize_with_opus(query, findings, sources) if synthesize else None
+
     return _write_output(
-        query, findings, sources, contradictions, trail, budget.summary(), output_path
+        query, findings, sources, contradictions, trail, budget.summary(), output_path,
+        synthesis=synthesis,
     )
