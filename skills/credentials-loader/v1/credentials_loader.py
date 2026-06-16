@@ -98,8 +98,6 @@ class CredentialsLoader:
         """Context manager for safe credential usage with automatic cleanup."""
         return _CredentialContext(self, provider, index)
 
-        return keys[index]
-
     def get_telegram_config(self) -> dict:
         """Get telegram bot configuration section."""
         if not self._credentials:
